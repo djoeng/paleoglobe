@@ -1,0 +1,1656 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paleo Globe — Paleontology WebGIS <link rel="icon" type="image/png" href="logo.png"> </title>
+<style>
+  :root{
+    --bg:#05111d;
+    --panel:rgba(10, 26, 44, 0.84);
+    --panel-solid:#0a1a2c;
+    --card:rgba(6, 18, 31, 0.72);
+    --ink:#eef4f8;
+    --mute:#98b2c7;
+    --line:rgba(143, 194, 232, 0.18);
+    --line-strong:rgba(143, 194, 232, 0.34);
+    --fos:#f2b84b;
+    --fos-ink:#1c1302;
+    --cyan:#5ee7ff;
+    --shadow:0 14px 38px rgba(0, 0, 0, 0.45);
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:radial-gradient(circle at 50% 45%, #0c2640 0%, var(--bg) 72%);
+    color:var(--ink);
+    font:13.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    overflow:hidden;
+  }
+
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(152,178,199,0.28);border-radius:999px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(152,178,199,0.48)}
+
+  #globe{position:fixed;inset:0;cursor:grab}
+  #globe:active{cursor:grabbing}
+
+  .glass{
+    background:var(--panel);
+    backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    border:1px solid var(--line);
+    box-shadow:var(--shadow);
+  }
+
+  /* Unified Top Header Bar (1 block across the top) */
+  header#topbar{
+    position:fixed;
+    top:12px;
+    left:12px;
+    right:12px;
+    height:58px;
+    z-index:30;
+    border-radius:var(--radius);
+    padding:0 16px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+  }
+  .header-left{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    min-width:0;
+    flex:1;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex:none;
+  }
+  .brand-mark{
+    width:34px;height:34px;border-radius:9px;
+    background:linear-gradient(135deg, #fae3ae, #f2b84b);
+    border:1px solid rgba(255,255,255,0.25);
+    display:grid;place-items:center;
+    padding:4px;
+    overflow:hidden;
+    color:var(--fos-ink);
+  }
+  .brand-mark img{
+    width:100%;height:100%;
+    object-fit:contain;
+    display:block;
+  }
+  h1{
+    font:700 19px/1.1 Georgia,serif;
+    margin:0;
+    letter-spacing:.2px;
+    color:var(--ink);
+    white-space:nowrap;
+  }
+  .sub-badge{font-size:10px;color:var(--mute);letter-spacing:.3px;line-height:1.2}
+
+  .hud-status{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    min-width:0;
+    padding:5px 12px;
+    border-radius:999px;
+    background:rgba(4, 13, 23, 0.65);
+    border:1px solid var(--line);
+  }
+  .spinner{
+    width:13px;height:13px;
+    border:2px solid rgba(242,184,75,0.25);
+    border-top-color:var(--fos);
+    border-radius:50%;
+    animation:spin .75s linear infinite;
+    flex:none;
+    display:none;
+  }
+  body.loading .spinner{display:block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #status{
+    margin:0;
+    color:var(--ink);
+    font-size:12px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .kpis{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    border-left:1px solid var(--line);
+    padding-left:10px;
+    font-size:11.5px;
+    color:var(--mute);
+    font-variant-numeric:tabular-nums;
+    flex:none;
+  }
+  .kpis b{color:var(--fos);font-weight:600}
+
+  /* Mode Switcher inside Header */
+  .mode-switch{
+    display:flex;
+    align-items:center;
+    background:rgba(4, 13, 23, 0.8);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:3px;
+    gap:3px;
+    flex:none;
+  }
+  .mode-switch button{
+    border:0;
+    border-radius:999px;
+    padding:6px 14px;
+    font:600 12.5px/1.2 inherit;
+    background:transparent;
+    color:var(--mute);
+    cursor:pointer;
+    transition:.15s;
+    white-space:nowrap;
+  }
+  .mode-switch button:hover{color:var(--ink)}
+  .mode-switch button.active{
+    background:linear-gradient(135deg, #f5c35e, #e29d2c);
+    color:var(--fos-ink);
+    box-shadow:0 2px 10px rgba(242,184,75,0.28);
+  }
+
+  /* Left Control Sidebar */
+  aside#controls{
+    position:fixed;
+    top:82px;
+    left:12px;
+    width:316px;
+    max-height:calc(100vh - 148px);
+    display:flex;
+    flex-direction:column;
+    border-radius:var(--radius);
+    z-index:25;
+    transition:transform .26s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+  }
+  aside#controls.collapsed{
+    transform:translateX(calc(-100% - 20px));
+    opacity:0;
+    pointer-events:none;
+  }
+  #open-controls{
+    position:fixed;
+    top:82px;
+    left:12px;
+    z-index:24;
+    display:none;
+    align-items:center;
+    gap:7px;
+    padding:8px 13px;
+    border-radius:999px;
+    color:var(--ink);
+    font-weight:600;
+    font-size:12.5px;
+    cursor:pointer;
+  }
+  #open-controls.show{display:inline-flex}
+  #open-controls:hover{border-color:var(--fos)}
+
+  .panel-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:11px 16px 9px;
+    border-bottom:1px solid var(--line);
+    flex:none;
+  }
+  .panel-title{
+    font-size:12px;
+    font-weight:600;
+    letter-spacing:.5px;
+    text-transform:uppercase;
+    color:var(--fos);
+  }
+  .icon-btn{
+    background:rgba(255,255,255,0.05);
+    color:var(--mute);
+    border:1px solid var(--line);
+    border-radius:8px;
+    width:26px;height:26px;
+    display:grid;place-items:center;
+    cursor:pointer;
+    padding:0;
+    transition:.15s;
+  }
+  .icon-btn:hover{color:var(--ink);border-color:var(--line-strong);background:rgba(255,255,255,0.1)}
+
+  .panel-body{
+    padding:12px 16px 16px;
+    overflow:auto;
+    display:flex;
+    flex-direction:column;
+    gap:11px;
+  }
+
+  .section-title{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.8px;
+    color:var(--mute);
+    font-weight:600;
+    margin:0 0 6px;
+  }
+
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{
+    background:rgba(255,255,255,0.05);
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:999px;
+    padding:4px 10px;
+    font-size:11.5px;
+    cursor:pointer;
+    transition:.15s;
+    width:auto;
+  }
+  .chip:hover{border-color:var(--fos);color:var(--fos)}
+  .chip.active{background:rgba(242,184,75,0.18);border-color:var(--fos);color:var(--fos);font-weight:600}
+
+  label.field{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+  .row-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  input[type="text"],input:not([type]),select{
+    width:100%;
+    padding:7px 9px;
+    font:inherit;
+    font-size:13px;
+    background:rgba(4, 13, 23, 0.85);
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-radius:7px;
+    outline:none;
+    transition:border-color .15s;
+  }
+  input:focus,select:focus{border-color:var(--fos)}
+  .btn-row{display:flex;gap:8px;margin-top:10px}
+  .btn-primary{
+    flex:1;
+    padding:8px 12px;
+    border-radius:8px;
+    border:0;
+    background:linear-gradient(135deg, #f5c35e, #e29d2c);
+    color:var(--fos-ink);
+    font:600 13px/1.2 inherit;
+    cursor:pointer;
+    transition:filter .15s, transform .1s;
+  }
+  .btn-primary:hover{filter:brightness(1.06)}
+  .btn-primary:active{transform:translateY(1px)}
+  .btn-primary:disabled{opacity:.6;cursor:wait}
+  .btn-ghost{
+    padding:8px 10px;
+    border-radius:8px;
+    border:1px solid var(--line);
+    background:rgba(255,255,255,0.04);
+    color:var(--mute);
+    font:500 12.5px/1.2 inherit;
+    cursor:pointer;
+  }
+  .btn-ghost:hover{color:var(--ink);border-color:var(--line-strong)}
+
+  .divider{height:1px;background:var(--line);margin:2px 0}
+
+  .check-line{
+    display:flex;align-items:center;gap:8px;
+    font-size:12.5px;color:var(--ink);cursor:pointer;user-select:none;
+  }
+  .check-line input{accent-color:var(--fos);width:15px;height:15px;margin:0}
+
+  /* Sources & Attribution */
+  details.sources{
+    font-size:11.5px;
+    color:var(--mute);
+    line-height:1.45;
+  }
+  details.sources summary{
+    cursor:pointer;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.8px;
+    font-weight:600;
+    color:var(--mute);
+    user-select:none;
+  }
+  details.sources summary:hover{color:var(--ink)}
+  .source-list{
+    list-style:none;
+    padding:6px 0 0;
+    margin:0;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+  }
+  .source-list a{
+    color:var(--fos);
+    text-decoration:none;
+  }
+  .source-list a:hover{text-decoration:underline}
+
+  /* Legend bottom-left */
+  #legend{
+    position:fixed;
+    bottom:12px;
+    left:12px;
+    z-index:18;
+    padding:8px 12px;
+    border-radius:10px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+    font-size:11.5px;
+    color:var(--mute);
+    max-width:calc(100vw - 100px);
+  }
+  .leg-item{display:flex;align-items:center;gap:6px}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .line-swatch{width:14px;height:2px;background:#cfe8c0;display:inline-block;border-radius:2px}
+
+  /* Paleo timeline dock bottom-center */
+  #timeline{
+    position:fixed;
+    bottom:12px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:22;
+    width:min(500px, calc(100vw - 160px));
+    padding:10px 14px;
+    border-radius:12px;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  #timeline[hidden]{display:none}
+  .tl-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .tl-age{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+  .tl-age strong{font-size:15px;color:var(--fos)}
+  .era-pill{
+    font-size:11px;padding:2px 8px;border-radius:999px;
+    background:rgba(94,231,255,0.12);border:1px solid rgba(94,231,255,0.3);color:var(--cyan);
+  }
+  .tl-controls{display:flex;align-items:center}
+  input[type="range"]{width:100%;accent-color:var(--fos);cursor:pointer;margin:0}
+  .tl-ticks{
+    display:flex;justify-content:space-between;
+    font-size:10px;color:var(--mute);font-variant-numeric:tabular-nums;
+  }
+  .tl-ticks button{background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer}
+  .tl-ticks button:hover{color:var(--fos)}
+
+  /* Map tools dock bottom-right */
+  #map-tools{
+    position:fixed;
+    bottom:12px;
+    right:12px;
+    z-index:20;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .tool-group{
+    display:flex;
+    flex-direction:column;
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .tool-btn{
+    width:36px;height:34px;
+    border:0;
+    border-bottom:1px solid var(--line);
+    background:transparent;
+    color:var(--mute);
+    display:grid;place-items:center;
+    cursor:pointer;
+    transition:.15s;
+    font-size:12px;font-weight:700;
+  }
+  .tool-btn:last-child{border-bottom:0}
+  .tool-btn:hover{color:var(--ink);background:rgba(255,255,255,0.08)}
+  .tool-btn.active{color:var(--fos);background:rgba(242,184,75,0.14)}
+
+  /* Right Inspector Drawer */
+  aside#inspector{
+    position:fixed;
+    top:82px;
+    right:12px;
+    width:364px;
+    max-height:calc(100vh - 180px);
+    display:flex;
+    flex-direction:column;
+    border-radius:var(--radius);
+    z-index:26;
+    transform:translateX(calc(100% + 24px));
+    opacity:0;
+    pointer-events:none;
+    transition:transform .26s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+  }
+  aside#inspector.open{
+    transform:translateX(0);
+    opacity:1;
+    pointer-events:auto;
+  }
+  .insp-head{
+    padding:13px 16px 10px;
+    border-bottom:1px solid var(--line);
+    display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  }
+  .insp-title{font:700 15.5px/1.25 Georgia,serif;margin:0;color:var(--cyan)}
+  .insp-sub{font-size:11.5px;color:var(--mute);margin-top:3px;font-variant-numeric:tabular-nums}
+  .insp-metrics{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+    padding:9px 16px;
+    border-bottom:1px solid var(--line);
+    background:rgba(4,13,23,0.45);
+  }
+  .metric{text-align:center}
+  .metric b{display:block;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .metric span{font-size:10.5px;color:var(--mute)}
+  .insp-actions{padding:8px 16px 0}
+  .insp-actions[hidden]{display:none}
+  .btn-cluster-zoom{
+    width:100%;
+    padding:7px 10px;
+    border-radius:8px;
+    border:1px solid rgba(94,231,255,0.4);
+    background:rgba(94,231,255,0.12);
+    color:var(--cyan);
+    font:600 12px/1.2 inherit;
+    cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    transition:.15s;
+  }
+  .btn-cluster-zoom:hover{background:rgba(94,231,255,0.22)}
+  .insp-filter{
+    padding:10px 16px 8px;
+    border-bottom:1px solid var(--line);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .insp-body{
+    padding:12px 16px 16px;
+    overflow:auto;
+    display:flex;flex-direction:column;gap:10px;
+  }
+  .occ-card{
+    display:flex;gap:10px;
+    padding:10px;
+    border-radius:10px;
+    background:var(--card);
+    border:1px solid var(--line);
+  }
+  .thumb-box{
+    width:56px;height:56px;flex:none;
+    border-radius:8px;
+    background:#eef4f8;
+    display:grid;place-items:center;
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,0.2);
+  }
+  .thumb-box img{width:100%;height:100%;object-fit:contain;padding:3px}
+  .thumb-fallback{
+    width:100%;height:100%;
+    background:rgba(14, 34, 56, 0.92);
+    color:var(--fos);
+    display:grid;place-items:center;
+  }
+  .occ-info{min-width:0;flex:1;font-size:12px;line-height:1.45}
+  .occ-name{font-size:13.5px;color:var(--ink);font-weight:600}
+  .rank-badge{
+    display:inline-block;
+    font-size:10px;
+    padding:1px 6px;
+    border-radius:999px;
+    background:rgba(242,184,75,0.14);
+    border:1px solid rgba(242,184,75,0.3);
+    color:var(--fos);
+    vertical-align:middle;
+    margin-left:4px;
+  }
+  .occ-meta{color:var(--mute);margin-top:3px;word-break:break-word}
+  .tag-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+  .tag{
+    font-size:10.5px;padding:1px 6px;border-radius:5px;
+    background:rgba(255,255,255,0.06);border:1px solid var(--line);color:#cde0ee;
+  }
+  .occ-links{margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+  .occ-links a{color:var(--fos);text-decoration:none;font-weight:500;font-size:11.5px}
+  .occ-links a:hover{text-decoration:underline}
+
+  /* Globe HTML tooltip */
+  .globe-tip{
+    background:rgba(7, 20, 35, 0.94);
+    border:1px solid rgba(94, 231, 255, 0.4);
+    border-radius:9px;
+    padding:8px 10px;
+    color:#eef4f8;
+    font:12px/1.4 system-ui,sans-serif;
+    box-shadow:0 10px 26px rgba(0,0,0,0.5);
+    max-width:260px;
+  }
+  .globe-tip b{color:#f2b84b}
+  .globe-tip .cluster-pill{
+    display:inline-block;
+    font-size:10px;
+    padding:1px 6px;
+    border-radius:999px;
+    background:rgba(94,231,255,0.16);
+    color:#5ee7ff;
+    margin-right:4px;
+  }
+  .globe-tip .t-sub{color:#98b2c7;font-size:11px;margin-top:2px}
+
+  #toast{
+    position:fixed;
+    top:78px;left:50%;transform:translateX(-50%) translateY(-8px);
+    z-index:40;
+    padding:7px 14px;border-radius:999px;
+    font-size:12px;color:var(--ink);
+    opacity:0;pointer-events:none;transition:.2s;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media(max-width:960px){
+    .kpis{display:none}
+  }
+  @media(max-width:740px){
+    header#topbar{top:10px;left:10px;right:10px;height:52px;padding:0 10px;gap:8px}
+    .sub-badge{display:none}
+    h1{font-size:16.5px}
+    .hud-status{padding:4px 9px}
+    #status{font-size:11px}
+    .mode-switch button{padding:5px 10px;font-size:11.5px}
+    aside#controls{width:calc(100vw - 20px);left:10px;top:auto;bottom:10px;max-height:54vh}
+    aside#controls.collapsed{transform:translateY(calc(100% + 20px))}
+    #open-controls{top:auto;bottom:12px;left:12px}
+    aside#inspector{width:calc(100vw - 20px);right:10px;top:auto;bottom:10px;max-height:60vh;transform:translateY(calc(100% + 24px))}
+    aside#inspector.open{transform:translateY(0)}
+    #legend{display:none}
+    #timeline{top:68px;bottom:auto;width:calc(100vw - 20px);padding:8px 12px}
+    #map-tools{bottom:64px;right:10px}
+  }
+  @media(max-width:520px){
+    .hud-status{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="globe"></div>
+
+<!-- Unified 1-Block Top Header -->
+<header id="topbar" class="glass">
+  <div class="header-left">
+    <div class="brand">
+      <div class="brand-mark">
+        <img src="logo.png" alt="Paleo Globe Logo" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'🦴'}))">
+      </div>
+      <div>
+        <h1>Paleo Globe</h1>
+        <div class="sub-badge">WebGIS PBDB × GPlates</div>
+      </div>
+    </div>
+
+    <div class="hud-status">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="status" aria-live="polite">Ready. Select a Quick Explore preset or set filters and click Show Fossils.</p>
+      <div class="kpis" id="kpis" hidden>
+        <span><b id="kpi-occ">0</b> occurrences</span>
+        <span><b id="kpi-pts">0</b> clusters/points</span>
+        <span><b id="kpi-taxa">0</b> taxa</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="mode-switch" role="group" aria-label="Globe coordinate mode">
+    <button type="button" class="active" data-mode="modern">Modern</button>
+    <button type="button" data-mode="paleo">Paleo</button>
+  </div>
+</header>
+
+<div id="toast" class="glass" role="status"></div>
+
+<button type="button" id="open-controls" class="glass" title="Open filters panel">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+  Filters &amp; Controls
+</button>
+
+<!-- Left Control Sidebar -->
+<aside id="controls" class="glass" aria-label="WebGIS Control Panel">
+  <div class="panel-head">
+    <span class="panel-title">Filters &amp; Exploration</span>
+    <button type="button" class="icon-btn" id="close-controls" title="Hide panel" aria-label="Hide panel">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+  </div>
+
+  <div class="panel-body">
+    <div>
+      <div class="section-title">Quick Explore</div>
+      <div class="chips" id="presets">
+        <button type="button" class="chip" data-taxon="Dinosauria" data-interval="" data-continent="" data-country="">Dinosaurs</button>
+        <button type="button" class="chip" data-taxon="Trilobita" data-interval="Cambrian" data-continent="" data-country="">Cambrian Trilobites</button>
+        <button type="button" class="chip" data-taxon="Ammonoidea" data-interval="Jurassic" data-continent="" data-country="">Jurassic Ammonites</button>
+        <button type="button" class="chip" data-taxon="" data-interval="" data-continent="ASI" data-country="ID">Indonesia Fossils</button>
+        <button type="button" class="chip" data-taxon="Hominidae" data-interval="" data-continent="" data-country="">Hominidae</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <form id="form">
+      <div class="section-title">Paleobiology Database Query</div>
+      <label class="field" for="taxon">Taxon (scientific name)</label>
+      <input type="text" id="taxon" value="" placeholder="e.g. Dinosauria, Trilobita, Cetacea">
+
+      <div style="margin-top:8px">
+        <label class="field" for="interval">Geological Period</label>
+        <select id="interval">
+          <option value="">All ages</option>
+          <option value="Cambrian">Cambrian (541–485 Ma)</option>
+          <option value="Ordovician">Ordovician (485–444 Ma)</option>
+          <option value="Silurian">Silurian (444–419 Ma)</option>
+          <option value="Devonian">Devonian (419–359 Ma)</option>
+          <option value="Carboniferous">Carboniferous (359–299 Ma)</option>
+          <option value="Permian">Permian (299–252 Ma)</option>
+          <option value="Triassic">Triassic (252–201 Ma)</option>
+          <option value="Jurassic">Jurassic (201–145 Ma)</option>
+          <option value="Cretaceous">Cretaceous (145–66 Ma)</option>
+          <option value="Paleogene">Paleogene (66–23 Ma)</option>
+          <option value="Neogene">Neogene (23–2.6 Ma)</option>
+          <option value="Quaternary">Quaternary (2.6–0 Ma)</option>
+        </select>
+      </div>
+
+      <div class="row-2" style="margin-top:8px">
+        <div>
+          <label class="field" for="continent">Continent / Region</label>
+          <select id="continent">
+            <option value="">All continents (Global)</option>
+            <option value="ASI">Asia (ASI)</option>
+            <option value="EUR">Europe (EUR)</option>
+            <option value="NOA">North America (NOA)</option>
+            <option value="SOA">South America (SOA)</option>
+            <option value="AFR">Africa (AFR)</option>
+            <option value="AUS">Australia (AUS)</option>
+            <option value="OCE">Oceania (OCE)</option>
+            <option value="ATA">Antarctica (ATA)</option>
+            <option value="IOC">Indian Ocean (IOC)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field" for="country">Country</label>
+          <select id="country"></select>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button type="submit" class="btn-primary" id="submit-btn">Show Fossils</button>
+        <button type="button" class="btn-ghost" id="reset-btn" title="Reset filters and clear map">Reset</button>
+      </div>
+    </form>
+
+    <div class="divider"></div>
+
+    <div>
+      <div class="section-title">Display &amp; Clustering</div>
+      <div class="row-2" style="align-items:center">
+        <label class="check-line">
+          <input type="checkbox" id="species">
+          <span>Species-level only</span>
+        </label>
+        <select id="cluster-mode" title="Dynamic point clustering by camera zoom level">
+          <option value="48" selected>Standard Clustering</option>
+          <option value="24">Tight Clustering</option>
+          <option value="80">Wide Clustering</option>
+          <option value="0">No Clustering</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <details class="sources" open>
+      <summary>Sources &amp; Attribution</summary>
+      <ul class="source-list">
+        <li><strong>Fossil Data:</strong> <a href="https://paleobiodb.org/" target="_blank" rel="noopener">Paleobiology Database (PBDB)</a> API v1.2</li>
+        <li><strong>Plate Reconstruction:</strong> <a href="https://gws.gplates.org/" target="_blank" rel="noopener">GPlates Web Service</a> (PALEOMAP model by C.R. Scotese)</li>
+        <li><strong>Taxon Silhouettes:</strong> <a href="https://www.phylopic.org/" target="_blank" rel="noopener">PhyloPic</a> (via PBDB)</li>
+        <li><strong>Globe Imagery:</strong> NASA Visible Earth (Blue Marble &amp; Black Marble) via <a href="https://globe.gl/" target="_blank" rel="noopener">Globe.gl</a></li>
+        <li><strong>Logo Icon:</strong> <a href="https://www.flaticon.com/free-icon/paleontology_751232" target="_blank" rel="noopener">Paleontology icon from Flaticon</a></li>
+      </ul>
+    </details>
+  </div>
+</aside>
+
+<!-- Paleo Timeline Dock -->
+<div id="timeline" class="glass" hidden>
+  <div class="tl-top">
+    <div class="tl-age">
+      <strong><output id="agetext">70</output> Ma</strong>
+      <span class="era-pill" id="era-label">Cretaceous</span>
+    </div>
+    <small style="color:var(--mute);font-size:11px">PALEOMAP Model (Scotese)</small>
+  </div>
+  <div class="tl-controls">
+    <input type="range" id="age" min="0" max="540" step="5" value="70" aria-label="Geological age in million years ago">
+  </div>
+  <div class="tl-ticks">
+    <button type="button" data-ma="0">0 Ma</button>
+    <button type="button" data-ma="66">66 (K-Pg)</button>
+    <button type="button" data-ma="145">145 (Jurassic)</button>
+    <button type="button" data-ma="252">252 (P-T)</button>
+    <button type="button" data-ma="360">360 (Carb.)</button>
+    <button type="button" data-ma="510">510 (Cambrian)</button>
+  </div>
+</div>
+
+<!-- Compact Legend -->
+<div id="legend" class="glass">
+  <span class="leg-item"><i class="dot" style="background:#fee08b"></i> 1–19</span>
+  <span class="leg-item"><i class="dot" style="background:#fc8d59"></i> 20–99</span>
+  <span class="leg-item"><i class="dot" style="background:#d7301f"></i> 100+</span>
+  <span class="leg-item"><i class="dot" style="background:#5ee7ff"></i> Selected</span>
+  <span class="leg-item" style="font-size:11px">· Zoom in to split clusters</span>
+  <span class="leg-item" id="leg-coast" hidden><i class="line-swatch"></i> Paleo-coastlines</span>
+</div>
+
+<!-- Right Map Tools -->
+<div id="map-tools">
+  <div class="tool-group glass">
+    <button type="button" class="tool-btn" id="btn-basemap" title="Switch Basemap (Satellite / Night / Dark)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+    </button>
+    <button type="button" class="tool-btn" id="btn-grat" title="Toggle Graticules">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+    </button>
+    <button type="button" class="tool-btn" id="btn-rotate" title="Toggle Auto-Rotate">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+    </button>
+  </div>
+  <div class="tool-group glass">
+    <button type="button" class="tool-btn" id="btn-zin" title="Zoom In (+)">+</button>
+    <button type="button" class="tool-btn" id="btn-zout" title="Zoom Out (−)">−</button>
+    <button type="button" class="tool-btn" id="btn-focus" title="Focus on Data">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+    </button>
+  </div>
+  <div class="tool-group glass">
+    <button type="button" class="tool-btn" id="btn-geojson" title="Export GeoJSON (.geojson)" style="font-size:10px">JSON</button>
+    <button type="button" class="tool-btn" id="btn-csv" title="Export CSV (.csv)" style="font-size:10px">CSV</button>
+  </div>
+</div>
+
+<!-- Right Point Inspector Drawer -->
+<aside id="inspector" class="glass" aria-label="Locality Details">
+  <div class="insp-head">
+    <div>
+      <h2 class="insp-title" id="insp-title">Locality Details</h2>
+      <div class="insp-sub" id="insp-sub">-</div>
+    </div>
+    <button type="button" class="icon-btn" id="close-inspector" title="Close details (Esc)" aria-label="Close details">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="insp-metrics">
+    <div class="metric"><b id="m-occ">0</b><span>Occurrences</span></div>
+    <div class="metric"><b id="m-taxa">0</b><span>Unique Taxa</span></div>
+    <div class="metric"><b id="m-age">-</b><span>Age Span (Ma)</span></div>
+  </div>
+  <div class="insp-actions" id="insp-actions" hidden>
+    <button type="button" class="btn-cluster-zoom" id="btn-split-cluster">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+      Split This Cluster (Zoom In)
+    </button>
+  </div>
+  <div class="insp-filter" id="insp-groups-wrap">
+    <div class="chips" id="insp-groups"></div>
+  </div>
+  <div class="insp-body" id="detail"></div>
+</aside>
+
+<script src="https://unpkg.com/supercluster@8.0.0/dist/supercluster.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2.32.0/dist/globe.gl.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => (v == null || v === '') ? '-' : String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LIMIT = 5000, PAGE = 30;
+const IMG = 'https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img/';
+const BASEMAPS = [
+  { id: 'blue', name: 'Blue Marble (Satellite)', url: IMG + 'earth-blue-marble.jpg', bump: IMG + 'earth-topology.png' },
+  { id: 'night', name: 'Earth at Night', url: IMG + 'earth-night.jpg', bump: IMG + 'earth-topology.png' },
+  { id: 'dark', name: 'Minimal Dark Map', url: IMG + 'earth-dark.jpg', bump: null }
+];
+
+const INITIAL_PROMPT = 'Ready. Select a Quick Explore preset or set filters and click Show Fossils.';
+
+// Official PBDB Continents -> ISO 3166-1 alpha-2 country codes
+const CONTINENT_NAMES = {
+  ASI: 'Asia', EUR: 'Europe', NOA: 'North America', SOA: 'South America',
+  AFR: 'Africa', AUS: 'Australia', OCE: 'Oceania', ATA: 'Antarctica', IOC: 'Indian Ocean'
+};
+const CONTINENT_COUNTRIES = {
+  ASI: ['AE','AF','AM','AZ','BD','BH','BN','BT','CN','CY','GE','HK','ID','IL','IN','IQ','IR','JO','JP','KG','KH','KP','KR','KW','KZ','LA','LB','LK','MM','MN','MO','MV','MY','NP','OM','PH','PK','PS','QA','RU','SA','SG','SY','TH','TJ','TL','TM','TR','TW','UZ','VN','YE'],
+  EUR: ['AD','AL','AT','BA','BE','BG','BY','CH','CZ','DE','DK','EE','ES','FI','FO','FR','GB','GI','GR','HR','HU','IE','IS','IT','LI','LT','LU','LV','MC','MD','ME','MK','MT','NL','NO','PL','PT','RO','RS','RU','SE','SI','SJ','SK','SM','TR','UA','VA'],
+  NOA: ['AG','AI','AW','BB','BM','BS','BZ','CA','CR','CU','DM','DO','GD','GL','GP','GT','HN','HT','JM','KN','KY','LC','MQ','MS','MX','NI','PA','PM','PR','SV','TC','TT','US','VC','VG','VI'],
+  SOA: ['AR','BO','BR','CL','CO','EC','FK','GF','GY','PE','PY','SR','UY','VE'],
+  AFR: ['AO','BF','BI','BJ','BW','CD','CF','CG','CI','CM','CV','DJ','DZ','EG','EH','ER','ET','GA','GH','GM','GN','GQ','GW','KE','KM','LR','LS','LY','MA','MG','ML','MR','MU','MW','MZ','NA','NE','NG','RE','RW','SC','SD','SH','SL','SN','SO','SS','ST','SZ','TD','TG','TN','TZ','UG','YT','ZA','ZM','ZW'],
+  AUS: ['AU'],
+  OCE: ['AS','CK','FJ','FM','GU','KI','MH','MP','NC','NF','NR','NU','NZ','PF','PG','PN','PW','SB','TK','TO','TV','UM','VU','WF','WS'],
+  ATA: ['AQ','BV','GS','HM','TF'],
+  IOC: ['CC','CX','IO','KM','MG','MV','MU','RE','SC','YT']
+};
+
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (_) {}
+const countryLabel = code => {
+  let name = code;
+  try { name = regionNames?.of(code) || code; } catch (_) {}
+  return `${name} (${code})`;
+};
+
+function populateCountries(continentCode, selectedCountry = ''){
+  const sel = $('country');
+  const codes = continentCode
+    ? (CONTINENT_COUNTRIES[continentCode] || [])
+    : [...new Set(Object.values(CONTINENT_COUNTRIES).flat())];
+
+  const sorted = [...codes].sort((a, b) => countryLabel(a).localeCompare(countryLabel(b), 'en'));
+  const defaultLabel = continentCode
+    ? `All of ${CONTINENT_NAMES[continentCode] || continentCode}`
+    : 'All countries (Global)';
+
+  sel.innerHTML = `<option value="">${esc(defaultLabel)}</option>` +
+    sorted.map(c => `<option value="${esc(c)}">${esc(countryLabel(c))}</option>`).join('');
+  sel.value = (selectedCountry && codes.includes(selectedCountry)) ? selectedCountry : '';
+}
+
+const plain = document.createElement('canvas');
+plain.width = 8; plain.height = 4;
+const ctx = plain.getContext('2d');
+ctx.fillStyle = '#0d2b45';
+ctx.fillRect(0, 0, 8, 4);
+const PALEO_TEX = plain.toDataURL();
+
+// State
+let records = [];
+let activeLeaves = [];
+let activeFilteredPool = [];
+let clusterIndex = null;
+let currentZoom = 1;
+let mode = 'modern';
+let basemapIdx = 0;
+let showGrat = false;
+let autoRotate = false;
+let selected = null;
+let shown = PAGE;
+let inspGroupFilter = '';
+let pbdbController = null;
+let gplatesController = null;
+let job = 0;
+
+const nameOf = o => o.accepted_name || o.identified_name || 'Unnamed taxon';
+const isSameSelected = d => selected && Math.abs(d.lat - selected.lat) < 1e-4 && Math.abs(d.lng - selected.lng) < 1e-4;
+const colorOf = d => isSameSelected(d) ? '#5ee7ff'
+  : d.occCount >= 100 ? '#d7301f'
+  : d.occCount >= 20 ? '#fc8d59' : '#fee08b';
+
+const altToZoom = alt => Math.max(0, Math.min(14, Math.round(2.5 * Math.log2(3.2 / Math.max(0.05, alt)))));
+const zoomToAlt = z => Math.max(0.06, Math.min(3.5, 3.2 / Math.pow(2, z / 2.5)));
+
+const PERIODS = [
+  { name: 'Quaternary', min: 0, max: 2.58 },
+  { name: 'Neogene', min: 2.58, max: 23.03 },
+  { name: 'Paleogene', min: 23.03, max: 66 },
+  { name: 'Cretaceous', min: 66, max: 145 },
+  { name: 'Jurassic', min: 145, max: 201.4 },
+  { name: 'Triassic', min: 201.4, max: 251.9 },
+  { name: 'Permian', min: 251.9, max: 298.9 },
+  { name: 'Carboniferous', min: 298.9, max: 358.9 },
+  { name: 'Devonian', min: 358.9, max: 419.2 },
+  { name: 'Silurian', min: 419.2, max: 443.8 },
+  { name: 'Ordovician', min: 443.8, max: 485.4 },
+  { name: 'Cambrian', min: 485.4, max: 541 }
+];
+const eraAt = ma => (PERIODS.find(p => ma >= p.min && ma <= p.max) || PERIODS[PERIODS.length - 1]).name;
+
+const MID = {
+  Cambrian:510, Ordovician:465, Silurian:430, Devonian:390,
+  Carboniferous:330, Permian:275, Triassic:225, Jurassic:175,
+  Cretaceous:105, Paleogene:45, Neogene:15, Quaternary:0
+};
+
+function toast(msg){
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// Initialize 3D Globe
+const globe = Globe()($('globe'))
+  .globeImageUrl(BASEMAPS[0].url)
+  .bumpImageUrl(BASEMAPS[0].bump)
+  .backgroundColor('#05111d')
+  .showAtmosphere(true)
+  .atmosphereColor('#3b82f6')
+  .atmosphereAltitude(0.16)
+  .pointColor(colorOf)
+  .pointAltitude(d => 0.012 + Math.log10(d.occCount) * 0.052)
+  .pointRadius(d => {
+    const base = d.isCluster ? Math.min(0.95, 0.38 + Math.log10(d.locCount) * 0.22) : 0.30;
+    return isSameSelected(d) ? base + 0.12 : base;
+  })
+  .pointLabel(d => {
+    const more = d.occCount > d.sampleTaxa.length ? ', +more' : '';
+    const span = Number.isFinite(d.minMa) && Number.isFinite(d.maxMa)
+      ? `${d.maxMa.toFixed(1)}–${d.minMa.toFixed(1)} Ma` : '-';
+    const badge = d.isCluster
+      ? `<span class="cluster-pill">Cluster · ${d.locCount} localities</span>`
+      : `<span class="cluster-pill" style="background:rgba(242,184,75,0.16);color:#f2b84b">Locality</span>`;
+    return `<div class="globe-tip">
+      ${badge}<b>${d.occCount.toLocaleString('en-US')} occurrences</b>
+      <div class="t-sub">${d.lat.toFixed(2)}°, ${d.lng.toFixed(2)}° · Age: ${span}</div>
+      <div class="t-sub">${d.sampleTaxa.map(esc).join(', ')}${more}</div>
+      <div class="t-sub" style="color:#5ee7ff">Click for details${d.isCluster ? ' or split cluster' : ''}</div>
+    </div>`;
+  })
+  .ringsData([])
+  .ringColor(() => t => `rgba(94, 231, 255, ${1 - t})`)
+  .ringMaxRadius(3.5)
+  .ringPropagationSpeed(2.6)
+  .ringRepeatPeriod(950)
+  .pathPoints(d => d)
+  .pathPointLat(p => p[1])
+  .pathPointLng(p => p[0])
+  .pathColor(() => 'rgba(207, 232, 192, 0.85)')
+  .pathStroke(1.2)
+  .pathTransitionDuration(0)
+  .onPointClick(d => {
+    selectPoint(resolvePointItems(d));
+    globe.pointOfView({ lat: d.lat, lng: d.lng }, 450);
+  })
+  .onGlobeClick(() => {
+    if (selected) selectPoint(null);
+  });
+
+globe.controls().enableDamping = true;
+globe.controls().dampingFactor = 0.08;
+globe.controls().minDistance = 106;
+globe.pointOfView({ lat: -2, lng: 118, altitude: 2.15 });
+currentZoom = altToZoom(2.15);
+
+globe.controls().addEventListener('change', () => {
+  if (!clusterIndex) return;
+  const z = altToZoom(globe.pointOfView().altitude);
+  if (z !== currentZoom){
+    currentZoom = z;
+    refreshVisibleClusters();
+  }
+});
+
+addEventListener('resize', () => globe.width(innerWidth).height(innerHeight));
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && selected) selectPoint(null);
+});
+
+function resolvePointItems(d){
+  if (!d.isCluster || !clusterIndex){
+    return { lat: d.lat, lng: d.lng, items: d.items, isCluster: false, locCount: 1, clusterId: null };
+  }
+  const items = clusterIndex.getLeaves(d.clusterId, Infinity).flatMap(l => l.properties.items);
+  return { lat: d.lat, lng: d.lng, items, isCluster: true, locCount: d.locCount, clusterId: d.clusterId };
+}
+
+function selectPoint(d){
+  selected = d;
+  shown = PAGE;
+  inspGroupFilter = '';
+
+  globe
+    .pointColor(o => colorOf(o))
+    .pointRadius(o => {
+      const base = o.isCluster ? Math.min(0.95, 0.38 + Math.log10(o.locCount) * 0.22) : 0.30;
+      return isSameSelected(o) ? base + 0.12 : base;
+    })
+    .ringsData(d ? [{ lat: d.lat, lng: d.lng }] : []);
+
+  if (d) {
+    $('inspector').classList.add('open');
+    if (innerWidth <= 740) setControlsCollapsed(true);
+    renderInspector();
+  } else {
+    $('inspector').classList.remove('open');
+  }
+}
+
+$('btn-split-cluster').onclick = () => {
+  if (!selected || !selected.isCluster || !clusterIndex) return;
+  let expZoom = currentZoom + 2;
+  try { expZoom = clusterIndex.getClusterExpansionZoom(selected.clusterId); } catch (_) {}
+  const targetAlt = zoomToAlt(Math.min(14, Math.max(currentZoom + 2, expZoom)));
+  const { lat, lng } = selected;
+  selectPoint(null);
+  globe.pointOfView({ lat, lng, altitude: targetAlt }, 550);
+};
+
+function link(text, path, id){
+  const n = String(id ?? '').replace(/\D/g, '');
+  return n ? `<a href="https://paleobiodb.org/classic/${path}${n}" target="_blank" rel="noopener">${text} ↗</a>` : '';
+}
+
+const FALLBACK_SVG = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 21a9 9 0 1 0-9-9c0 3.8 2.8 6.5 6 6.5 2.6 0 4.5-1.8 4.5-4.2 0-2-1.5-3.4-3.3-3.4-1.5 0-2.6 1.1-2.6 2.4 0 1 .7 1.7 1.6 1.7"/></svg>`;
+
+function silhouette(id){
+  const n = String(id ?? '').replace(/\D/g, '');
+  if (!n || n === '0') return `<div class="thumb-box"><div class="thumb-fallback" title="Silhouette unavailable">${FALLBACK_SVG}</div></div>`;
+  return `<div class="thumb-box"><img src="https://paleobiodb.org/data1.2/taxa/thumb.png?id=${n}" alt="Taxon silhouette" loading="lazy" onerror="this.parentElement.innerHTML='<div class=\\'thumb-fallback\\'>${FALLBACK_SVG.replace(/"/g, '&quot;')}</div>'"></div>`;
+}
+
+function renderInspector(){
+  const d = selected;
+  if (!d) return;
+
+  const countries = [...new Set(d.items.map(o => o.cc).filter(Boolean))];
+  const uniqueTaxa = new Set(d.items.map(nameOf));
+  const mins = d.items.map(o => Number(o.min_ma)).filter(Number.isFinite);
+  const maxs = d.items.map(o => Number(o.max_ma)).filter(Number.isFinite);
+
+  $('insp-title').textContent = `${d.lat.toFixed(2)}°, ${d.lng.toFixed(2)}°`;
+  $('insp-sub').textContent =
+    (d.isCluster ? `Cluster (${d.locCount} localities) · ` : '') +
+    (mode === 'paleo' ? `Paleo position (${$('age').value} Ma)` : 'Modern position') +
+    (countries.length ? ` · Region: ${countries.slice(0, 4).join(', ')}` : '');
+
+  $('m-occ').textContent = d.items.length.toLocaleString('en-US');
+  $('m-taxa').textContent = uniqueTaxa.size.toLocaleString('en-US');
+  $('m-age').textContent = mins.length && maxs.length
+    ? `${Math.max(...maxs).toFixed(0)}–${Math.min(...mins).toFixed(0)}`
+    : '-';
+
+  $('insp-actions').hidden = !d.isCluster;
+
+  const groupCount = new Map();
+  for (const o of d.items){
+    const g = (o.class && !String(o.class).startsWith('NO_')) ? o.class : (o.phylum && !String(o.phylum).startsWith('NO_') ? o.phylum : 'Other');
+    groupCount.set(g, (groupCount.get(g) || 0) + 1);
+  }
+  const topGroups = [...groupCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  $('insp-groups').innerHTML = topGroups.length > 1
+    ? `<button type="button" class="chip ${inspGroupFilter === '' ? 'active' : ''}" data-g="">All</button>` +
+      topGroups.map(([g, c]) => `<button type="button" class="chip ${inspGroupFilter === g ? 'active' : ''}" data-g="${esc(g)}">${esc(g)} (${c})</button>`).join('')
+    : '';
+  $('insp-groups-wrap').style.display = topGroups.length > 1 ? '' : 'none';
+  $('insp-groups').querySelectorAll('.chip').forEach(btn => {
+    btn.onclick = () => { inspGroupFilter = btn.dataset.g; shown = PAGE; renderInspector(); };
+  });
+
+  const filtered = d.items.filter(o => {
+    if (!inspGroupFilter) return true;
+    const g = (o.class && !String(o.class).startsWith('NO_')) ? o.class : (o.phylum && !String(o.phylum).startsWith('NO_') ? o.phylum : 'Other');
+    return g === inspGroupFilter;
+  });
+
+  if (!filtered.length){
+    $('detail').innerHTML = '<p style="color:var(--mute);text-align:center;margin:20px 0">No matching fossils in this group.</p>';
+    return;
+  }
+
+  const rows = filtered.slice(0, shown).map(o => {
+    const taxonomy = [o.phylum, o.class, o.order, o.family].filter(v => v && !String(v).startsWith('NO_'));
+    const age = o.late_interval && o.late_interval !== o.early_interval
+      ? `${esc(o.early_interval)} – ${esc(o.late_interval)}` : esc(o.early_interval);
+    const tags = [
+      o.formation ? `Formation: ${o.formation}` : '',
+      o.environment || '',
+      o.lithology1 || ''
+    ].filter(Boolean);
+
+    return `<article class="occ-card">
+      ${silhouette(o.image_no)}
+      <div class="occ-info">
+        <div class="occ-name"><i>${esc(nameOf(o))}</i><span class="rank-badge">${esc(o.accepted_rank || 'taxon')}</span></div>
+        <div class="occ-meta">
+          ${o.identified_name && o.accepted_name && o.identified_name !== o.accepted_name ? `Original ID: <i>${esc(o.identified_name)}</i><br>` : ''}
+          ${taxonomy.length ? `${taxonomy.map(esc).join(' › ')}<br>` : ''}
+          <strong>${age}</strong> · ${esc(o.max_ma)}–${esc(o.min_ma)} Ma<br>
+          ${o.paleolat != null && o.paleolng != null ? `PBDB paleocoords: ${esc(o.paleolat)}°, ${esc(o.paleolng)}°<br>` : ''}
+          ${o.primary_reference ? `Source: ${esc(o.primary_reference)}` : ''}
+        </div>
+        ${tags.length ? `<div class="tag-row">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+        <div class="occ-links">
+          ${link('PBDB Collection', 'basicCollectionSearch?collection_no=', o.collection_no)}
+          ${link('Reference', 'displayReference?reference_no=', o.reference_no)}
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+
+  $('detail').innerHTML = `
+    <div style="font-size:11.5px;color:var(--mute)">Showing ${Math.min(shown, filtered.length)} of ${filtered.length} records. Taxon silhouettes via PhyloPic.</div>
+    ${rows}
+    ${shown < filtered.length ? '<button type="button" class="btn-ghost" id="more" style="width:100%">Load more (+30)</button>' : ''}
+  `;
+  if ($('more')) $('more').onclick = () => { shown += PAGE; renderInspector(); };
+}
+
+function pool(){
+  const spOnly = $('species').checked;
+  return records.filter(o => !spOnly || /species/.test(o.accepted_rank || ''));
+}
+
+function groupLocalities(list, factor = 100){
+  const map = new Map();
+  let validCount = 0;
+  for (const o of list){
+    const a = Number(o.lat), b = Number(o.lng);
+    if (o.lat == null || o.lat === '' || o.lng == null || o.lng === '' || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+    const lat = (Math.round(a * factor) / factor) || 0;
+    const lng = (Math.round(b * factor) / factor) || 0;
+    const key = lat + ',' + lng;
+    if (!map.has(key)) map.set(key, { lat, lng, items: [] });
+    map.get(key).items.push(o);
+    validCount++;
+  }
+  return { leaves: [...map.values()], validCount };
+}
+
+function buildClusterIndex(leaves){
+  activeLeaves = leaves;
+  const radius = Number($('cluster-mode').value);
+
+  if (!leaves.length || radius === 0 || typeof Supercluster === 'undefined'){
+    clusterIndex = null;
+    const pts = leaves.map(l => {
+      const mins = l.items.map(o => Number(o.min_ma)).filter(Number.isFinite);
+      const maxs = l.items.map(o => Number(o.max_ma)).filter(Number.isFinite);
+      return {
+        lat: l.lat, lng: l.lng, items: l.items,
+        occCount: l.items.length, locCount: 1, isCluster: false,
+        minMa: mins.length ? Math.min(...mins) : Infinity,
+        maxMa: maxs.length ? Math.max(...maxs) : -Infinity,
+        sampleTaxa: [...new Set(l.items.map(nameOf))].slice(0, 4)
+      };
+    });
+    globe.pointsData(pts);
+    return pts;
+  }
+
+  const features = leaves.map(l => {
+    const mins = l.items.map(o => Number(o.min_ma)).filter(Number.isFinite);
+    const maxs = l.items.map(o => Number(o.max_ma)).filter(Number.isFinite);
+    return {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [l.lng, l.lat] },
+      properties: {
+        lat: l.lat, lng: l.lng, items: l.items,
+        occCount: l.items.length,
+        minMa: mins.length ? Math.min(...mins) : Infinity,
+        maxMa: maxs.length ? Math.max(...maxs) : -Infinity,
+        sampleTaxa: [...new Set(l.items.map(nameOf))].slice(0, 4)
+      }
+    };
+  });
+
+  clusterIndex = new Supercluster({
+    radius, maxZoom: 13, minPoints: 2,
+    map: props => ({
+      occCount: props.occCount, minMa: props.minMa, maxMa: props.maxMa,
+      sampleTaxa: props.sampleTaxa.slice(0, 4)
+    }),
+    reduce: (acc, props) => {
+      acc.occCount += props.occCount;
+      if (props.minMa < acc.minMa) acc.minMa = props.minMa;
+      if (props.maxMa > acc.maxMa) acc.maxMa = props.maxMa;
+      if (acc.sampleTaxa.length < 4){
+        for (const t of props.sampleTaxa){
+          if (acc.sampleTaxa.length < 4 && !acc.sampleTaxa.includes(t)) acc.sampleTaxa.push(t);
+        }
+      }
+    }
+  });
+  clusterIndex.load(features);
+  currentZoom = altToZoom(globe.pointOfView().altitude);
+  return refreshVisibleClusters();
+}
+
+function refreshVisibleClusters(){
+  if (!clusterIndex) return [];
+  const pts = clusterIndex.getClusters([-180, -85, 180, 85], currentZoom).map(f => {
+    const [lng, lat] = f.geometry.coordinates;
+    const p = f.properties;
+    return p.cluster
+      ? { lat, lng, isCluster: true, clusterId: p.cluster_id, locCount: p.point_count, occCount: p.occCount, minMa: p.minMa, maxMa: p.maxMa, sampleTaxa: p.sampleTaxa || [] }
+      : { lat, lng, isCluster: false, locCount: 1, items: p.items, occCount: p.occCount, minMa: p.minMa, maxMa: p.maxMa, sampleTaxa: p.sampleTaxa || [] };
+  });
+  globe.pointsData(pts);
+  updateKPIs(pts.reduce((s, d) => s + d.occCount, 0), pts.length, activeFilteredPool);
+  return pts;
+}
+
+function updateKPIs(occCount, ptCount, list){
+  const kpi = $('kpis');
+  if (!records.length){ kpi.hidden = true; return; }
+  kpi.hidden = false;
+  $('kpi-occ').textContent = occCount.toLocaleString('en-US');
+  $('kpi-pts').textContent = ptCount.toLocaleString('en-US');
+  $('kpi-taxa').textContent = new Set(list.map(nameOf)).size.toLocaleString('en-US');
+}
+
+// GPlates Web Service
+const GWS = 'https://gws.gplates.org/reconstruct', MODEL = 'PALEOMAP';
+const coastCache = new Map(), pointCache = new Map();
+
+async function getJSON(url, signal){
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error('GPlates HTTP ' + res.status);
+  return res.json();
+}
+
+async function getCoast(t, signal){
+  if (!coastCache.has(t)){
+    const geo = await getJSON(`${GWS}/coastlines/?time=${t}&model=${MODEL}`, signal);
+    const rings = geo.features.flatMap(f =>
+      f.geometry.type === 'Polygon' ? f.geometry.coordinates
+      : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.flat() : []
+    );
+    coastCache.set(t, rings);
+  }
+  return coastCache.get(t);
+}
+
+async function rotate(cells, t, signal){
+  const key = c => `${t}|${c.lng},${c.lat}`;
+  const todo = cells.filter(c => !pointCache.has(key(c)));
+  for (let i = 0; i < todo.length; i += 150){
+    const part = todo.slice(i, i + 150);
+    const url = `${GWS}/reconstruct_points/?lons=${part.map(c => c.lng)}&lats=${part.map(c => c.lat)}&time=${t}&model=${MODEL}`;
+    const json = await getJSON(url, signal);
+    if (json.coordinates?.length !== part.length) throw new Error('Invalid GPlates response format.');
+    part.forEach((c, n) => pointCache.set(key(c), json.coordinates[n]));
+  }
+  const merged = new Map();
+  for (const c of cells){
+    const coords = pointCache.get(key(c));
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const [lng, lat] = coords;
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+    const rLat = Math.round(lat * 100) / 100, rLng = Math.round(lng * 100) / 100;
+    const k = rLat + ',' + rLng;
+    if (!merged.has(k)) merged.set(k, { lat: rLat, lng: rLng, items: [] });
+    merged.get(k).items.push(...c.items);
+  }
+  return [...merged.values()];
+}
+
+async function renderPaleo(){
+  const mine = ++job;
+  const t = Number($('age').value);
+  $('era-label').textContent = eraAt(t);
+
+  gplatesController?.abort();
+  const ctrl = gplatesController = new AbortController();
+
+  const filteredPool = pool();
+  const alive = filteredPool.filter(o => Number(o.min_ma) <= t && Number(o.max_ma) >= t);
+  activeFilteredPool = alive;
+  selectPoint(null);
+
+  document.body.classList.add('loading');
+  $('status').textContent = `Reconstructing Earth at ${t} Ma…`;
+
+  try {
+    const { leaves: cells } = groupLocalities(alive, 4);
+    const [rings, rotatedLeaves] = await Promise.all([
+      getCoast(t, ctrl.signal),
+      records.length ? rotate(cells, t, ctrl.signal) : Promise.resolve([])
+    ]);
+    if (mine !== job || ctrl.signal.aborted) return;
+
+    globe.pathsData(rings);
+    const pts = buildClusterIndex(rotatedLeaves);
+    const plottedOcc = rotatedLeaves.reduce((sum, c) => sum + c.items.length, 0);
+    updateKPIs(plottedOcc, pts.length, alive);
+
+    if (!records.length){
+      $('status').textContent = `Paleo map (${t} Ma). Select a preset or filter to load fossils.`;
+    } else {
+      $('status').textContent = alive.length
+        ? `${plottedOcc.toLocaleString('en-US')} of ${alive.length.toLocaleString('en-US')} active occurrences (${t} Ma)`
+        : `No fossils dated at ${t} Ma in this result.`;
+    }
+  } catch (e) {
+    if (ctrl.signal.aborted || mine !== job) return;
+    clusterIndex = null;
+    activeLeaves = [];
+    globe.pointsData([]).pathsData([]);
+    updateKPIs(0, 0, []);
+    $('status').textContent = 'GPlates reconstruction failed: ' + e.message;
+  } finally {
+    if (mine === job) document.body.classList.remove('loading');
+  }
+}
+
+function render(shouldFocus = false){
+  if (mode === 'paleo') return renderPaleo();
+  job++;
+  gplatesController?.abort();
+  document.body.classList.remove('loading');
+  globe.pathsData([]);
+
+  if (!records.length){
+    activeFilteredPool = [];
+    clusterIndex = null;
+    activeLeaves = [];
+    selectPoint(null);
+    globe.pointsData([]);
+    updateKPIs(0, 0, []);
+    $('status').textContent = INITIAL_PROMPT;
+    return;
+  }
+
+  const filteredPool = pool();
+  activeFilteredPool = filteredPool;
+  const { leaves, validCount } = groupLocalities(filteredPool, 100);
+  selectPoint(null);
+
+  const pts = buildClusterIndex(leaves);
+  updateKPIs(validCount, pts.length, filteredPool);
+
+  if (!filteredPool.length){
+    $('status').textContent = 'No matching data found.';
+  } else {
+    $('status').textContent = `${validCount.toLocaleString('en-US')} occurrences across ${leaves.length.toLocaleString('en-US')} localities` +
+      (records.length >= LIMIT ? ` (capped at ${LIMIT})` : '');
+  }
+
+  if (shouldFocus && pts.length){
+    focusBestPoint(pts);
+  }
+}
+
+function focusBestPoint(points){
+  const list = points || globe.pointsData();
+  if (!list.length) return;
+  const top = list.reduce((a, b) => b.occCount > a.occCount ? b : a);
+  globe.pointOfView({ lat: top.lat, lng: top.lng, altitude: 1.75 }, 650);
+}
+
+async function load(){
+  const taxon = $('taxon').value.trim();
+  const interval = $('interval').value;
+  const cc = $('country').value || $('continent').value;
+
+  if (!taxon && !interval && !cc){
+    toast('Enter a taxon or select a period or region.');
+    $('status').textContent = 'Enter a taxon or select a period or region.';
+    return;
+  }
+
+  pbdbController?.abort();
+  const mine = pbdbController = new AbortController();
+
+  const q = new URLSearchParams({
+    show: 'coords,paleoloc,class,ref,img,loc,strat,env,lith',
+    vocab: 'pbdb',
+    limit: LIMIT
+  });
+  if (taxon) q.set('base_name', taxon);
+  if (interval) q.set('interval', interval);
+  if (cc) q.set('cc', cc);
+
+  const btn = $('submit-btn');
+  btn.disabled = true; btn.textContent = 'Loading…';
+  document.body.classList.add('loading');
+  $('status').textContent = 'Fetching fossil data from PBDB…';
+
+  try {
+    const res = await fetch('https://paleobiodb.org/data1.2/occs/list.json?' + q, { signal: mine.signal });
+    const json = await res.json().catch(() => null);
+    if (mine.signal.aborted) return;
+    if (!res.ok || !json) throw new Error(json?.errors?.join(' ') || `HTTP ${res.status}`);
+    records = json.records ?? [];
+    render(true);
+  } catch (e) {
+    if (mine.signal.aborted) return;
+    records = []; activeLeaves = []; activeFilteredPool = []; clusterIndex = null; job++;
+    selectPoint(null);
+    globe.pointsData([]).pathsData([]);
+    updateKPIs(0, 0, []);
+    $('status').textContent = 'Failed to load PBDB: ' + e.message;
+  } finally {
+    if (mine === pbdbController){
+      btn.disabled = false; btn.textContent = 'Show Fossils';
+      if (mode === 'modern') document.body.classList.remove('loading');
+    }
+  }
+}
+
+// Mode switching in Top Header
+function setMode(nextMode){
+  if (mode === nextMode) return;
+  mode = nextMode;
+  document.querySelectorAll('.mode-switch button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+
+  const isPaleo = mode === 'paleo';
+  $('timeline').hidden = !isPaleo;
+  $('leg-coast').hidden = !isPaleo;
+
+  if (isPaleo){
+    globe
+      .globeImageUrl(PALEO_TEX)
+      .bumpImageUrl(null)
+      .showGraticules(true)
+      .atmosphereColor('#38bdf8');
+  } else {
+    const bm = BASEMAPS[basemapIdx];
+    globe
+      .globeImageUrl(bm.url)
+      .bumpImageUrl(bm.bump)
+      .showGraticules(showGrat)
+      .atmosphereColor('#3b82f6');
+  }
+  render(false);
+}
+
+document.querySelectorAll('.mode-switch button').forEach(btn => {
+  btn.onclick = () => setMode(btn.dataset.mode);
+});
+
+// Collapse controls
+function setControlsCollapsed(collapsed){
+  $('controls').classList.toggle('collapsed', collapsed);
+  $('open-controls').classList.toggle('show', collapsed);
+}
+$('close-controls').onclick = () => setControlsCollapsed(true);
+$('open-controls').onclick = () => {
+  setControlsCollapsed(false);
+  if (innerWidth <= 740 && selected) selectPoint(null);
+};
+
+// Cascading Continent -> Country dropdown
+$('continent').onchange = () => populateCountries($('continent').value, '');
+
+// Presets
+$('presets').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  document.querySelectorAll('#presets .chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  $('taxon').value = chip.dataset.taxon;
+  $('interval').value = chip.dataset.interval;
+  $('continent').value = chip.dataset.continent;
+  populateCountries(chip.dataset.continent, chip.dataset.country);
+  if (chip.dataset.interval && MID[chip.dataset.interval] != null){
+    $('age').value = $('agetext').textContent = MID[chip.dataset.interval];
+    $('era-label').textContent = eraAt(MID[chip.dataset.interval]);
+  }
+  load();
+});
+
+// Form & local controls
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  document.querySelectorAll('#presets .chip').forEach(c => c.classList.remove('active'));
+  load();
+});
+
+$('reset-btn').onclick = () => {
+  pbdbController?.abort();
+  gplatesController?.abort();
+  records = []; activeLeaves = []; activeFilteredPool = []; clusterIndex = null; job++;
+  $('taxon').value = '';
+  $('interval').value = '';
+  $('continent').value = '';
+  populateCountries('', '');
+  $('species').checked = false;
+  $('cluster-mode').value = '48';
+  $('age').value = $('agetext').textContent = 70;
+  $('era-label').textContent = eraAt(70);
+  document.querySelectorAll('#presets .chip').forEach(c => c.classList.remove('active'));
+  selectPoint(null);
+  globe.pointsData([]).pathsData([]);
+  updateKPIs(0, 0, []);
+  if (mode === 'paleo') renderPaleo();
+  else $('status').textContent = INITIAL_PROMPT;
+  toast('Filters cleared');
+};
+
+$('species').onchange = () => { if (records.length) render(false); };
+$('cluster-mode').onchange = () => {
+  if (!records.length) return;
+  selectPoint(null);
+  const pts = buildClusterIndex(activeLeaves);
+  updateKPIs(activeLeaves.reduce((s, l) => s + l.items.length, 0), pts.length, activeFilteredPool);
+  toast($('cluster-mode').value === '0' ? 'Clustering disabled (all points)' : 'Clustering sensitivity updated');
+};
+$('close-inspector').onclick = () => selectPoint(null);
+
+$('age').oninput = () => {
+  const v = Number($('age').value);
+  $('agetext').textContent = v;
+  $('era-label').textContent = eraAt(v);
+};
+$('age').onchange = () => renderPaleo();
+
+document.querySelectorAll('.tl-ticks button').forEach(btn => {
+  btn.onclick = () => {
+    const v = Number(btn.dataset.ma);
+    $('age').value = $('agetext').textContent = v;
+    renderPaleo();
+  };
+});
+
+$('interval').onchange = () => {
+  const t = MID[$('interval').value];
+  if (t != null){
+    $('age').value = $('agetext').textContent = t;
+    $('era-label').textContent = eraAt(t);
+  }
+};
+
+// Map Toolbar Actions
+$('btn-basemap').onclick = () => {
+  if (mode === 'paleo'){ toast('Basemap can only be changed in Modern mode.'); return; }
+  basemapIdx = (basemapIdx + 1) % BASEMAPS.length;
+  const bm = BASEMAPS[basemapIdx];
+  globe.globeImageUrl(bm.url).bumpImageUrl(bm.bump);
+  toast('Basemap: ' + bm.name);
+};
+
+$('btn-grat').onclick = () => {
+  showGrat = !showGrat;
+  $('btn-grat').classList.toggle('active', showGrat);
+  globe.showGraticules(mode === 'paleo' ? true : showGrat);
+  toast(showGrat ? 'Graticules enabled' : 'Graticules disabled');
+};
+
+$('btn-rotate').onclick = () => {
+  autoRotate = !autoRotate;
+  $('btn-rotate').classList.toggle('active', autoRotate);
+  globe.controls().autoRotate = autoRotate;
+  globe.controls().autoRotateSpeed = 0.6;
+  toast(autoRotate ? 'Auto-rotation enabled' : 'Auto-rotation stopped');
+};
+
+$('btn-zin').onclick = () => {
+  const pov = globe.pointOfView();
+  globe.pointOfView({ altitude: Math.max(0.08, pov.altitude * 0.65) }, 300);
+};
+$('btn-zout').onclick = () => {
+  const pov = globe.pointOfView();
+  globe.pointOfView({ altitude: Math.min(4.5, pov.altitude * 1.45) }, 300);
+};
+$('btn-focus').onclick = () => focusBestPoint();
+
+// Export GeoJSON & CSV
+function downloadFile(filename, content, mime){
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
+$('btn-geojson').onclick = () => {
+  if (!activeLeaves.length){ toast('No points available to export.'); return; }
+  const features = activeLeaves.flatMap(leaf => leaf.items.map(o => ({
+    type: 'Feature',
+    geometry: {
+      type: 'Point',
+      coordinates: mode === 'paleo' ? [leaf.lng, leaf.lat] : [Number(o.lng), Number(o.lat)]
+    },
+    properties: {
+      occurrence_no: o.occurrence_no,
+      taxon: nameOf(o),
+      rank: o.accepted_rank || '',
+      early_interval: o.early_interval || '',
+      late_interval: o.late_interval || '',
+      max_ma: o.max_ma,
+      min_ma: o.min_ma,
+      modern_lat: o.lat,
+      modern_lng: o.lng,
+      paleolat_pbdb: o.paleolat,
+      paleolng_pbdb: o.paleolng,
+      country: o.cc || '',
+      formation: o.formation || '',
+      environment: o.environment || '',
+      mode: mode === 'paleo' ? `paleo_${$('age').value}Ma` : 'modern'
+    }
+  })));
+  downloadFile(`paleo-globe-${mode}.geojson`, JSON.stringify({ type: 'FeatureCollection', features }, null, 2), 'application/geo+json');
+  toast(`Exported ${features.length.toLocaleString('en-US')} GeoJSON features`);
+};
+
+$('btn-csv').onclick = () => {
+  const list = pool();
+  if (!list.length){ toast('No data available to export.'); return; }
+  const cols = ['occurrence_no','accepted_name','identified_name','accepted_rank','phylum','class','order','family','early_interval','late_interval','max_ma','min_ma','lat','lng','paleolat','paleolng','cc','formation','environment','lithology1'];
+  const csvEsc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [cols.join(','), ...list.map(o => cols.map(c => csvEsc(o[c])).join(','))];
+  downloadFile('paleo-globe.csv', lines.join('\n'), 'text/csv;charset=utf-8');
+  toast(`Exported ${list.length.toLocaleString('en-US')} CSV rows`);
+};
+
+// Initial setup (no auto-load)
+populateCountries('', '');
+</script>
+</body>
+</html>
